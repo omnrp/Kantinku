@@ -1,0 +1,64 @@
+Buatkan sebuah website pemesanan makanan kantin kampus bernama “Kantiku” menggunakan HTML, CSS, dan JavaScript murni, desain minimalist modern, menggunakan warna utama #ff8731, #f4ebdc, dan #512518.
+
+Buat struktur role pengguna: Master Admin, Admin, Mahasiswa, Dosen, dan Pedagang Kantin (Seller).
+
+Sertakan halaman dan fitur lengkap berikut:
+
+Landing Page modern dengan hero section, kelebihan Kantiku, dan CTA untuk login/daftar.
+
+Login & Register untuk semua role.
+
+Dashboard Mahasiswa & Dosen: melihat menu, filter kategori makanan, search, keranjang, checkout.
+
+Fitur metode pembayaran lengkap:
+
+COD
+
+Transfer bank (upload bukti)
+
+E-wallet (Gopay, Dana, OVO) (upload bukti)
+
+Bayar di kantin
+
+Fitur pengantaran: pilih lokasi pengantaran (kelas, gedung fakultas, nomor ruang).
+
+Tracking pesanan: menunggu–diproses–dikirim–selesai (real-time simulasi JS).
+
+Dashboard Pedagang Kantin: kelola menu, upload gambar, harga, stok, dan kelola pesanan masuk.
+
+Dashboard Admin: kelola pedagang, verifikasi penjual, lihat laporan transaksi, kelola pengguna.
+
+Dashboard Master Admin: akses penuh, laporan grafik, manajemen seluruh sistem.
+
+Notifikasi pesanan berbasis pop-up/alert.
+
+Bangun seluruh halaman dengan navigasi lengkap dan responsif. Gunakan CSS modern (flexbox, grid, card UI) dan buat JavaScript rapi dengan modular functions.
+
+Buatkan file terpisah: index.html, style.css, script.js.
+
+Pastikan UI bersih, rapih, dan estetis.
+
+✨ Prompt 2 — Versi fokus pada fitur transaksi & tracking pesanan
+
+Untuk hasil yang khusus menonjolkan sistem pemesanan.
+
+Buat website pemesanan makanan kantin kampus bernama Kantiku dengan HTML/CSS/JS.
+Desain minimalis modern memakai warna #ff8731, #f4ebdc, #512518.
+Fokuskan pada fitur:
+
+Halaman menu (grid layout)
+
+Keranjang
+
+Checkout
+
+Pilihan pengiriman: ambil di kantin atau antar ke kelas / fakultas
+
+Metode pembayaran lengkap (cod, transfer, e-wallet, bayar di kantin)
+
+Upload bukti pembayaran
+
+Tracking status pesanan sampai selesai
+
+Buat UI sangat modern dengan card menu, navbar, sidebar, dan notifikasi.
+Sertakan script.js untuk simulasi status order.
