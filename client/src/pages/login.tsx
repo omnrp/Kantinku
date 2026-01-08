@@ -40,8 +40,6 @@ export default function LoginPage() {
       const role = data.user.role;
       if (role === "master_admin") {
         setLocation("/master-admin");
-      } else if (role === "admin") {
-        setLocation("/admin");
       } else if (role === "seller") {
         setLocation("/seller");
       } else {

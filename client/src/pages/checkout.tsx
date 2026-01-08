@@ -74,6 +74,7 @@ export default function CheckoutPage() {
 
   const createOrderMutation = useMutation({
     mutationFn: async (data: CheckoutFormData) => {
+      console.log("Creating order with data:", data);
       const orderData = {
         userId: user?.id,
         userName: user?.name,
@@ -88,10 +89,12 @@ export default function CheckoutPage() {
         deliveryLocation: data.deliveryLocation || null,
         notes: data.notes || null,
       };
+      console.log("Order data:", orderData);
       const response = await apiRequest("POST", "/api/orders", orderData);
       return response.json();
     },
     onSuccess: (data) => {
+      console.log("Order created successfully:", data);
       setOrderId(data.id);
       setOrderSuccess(true);
       clearCart();

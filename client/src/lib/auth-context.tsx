@@ -28,7 +28,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(userData);
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    } catch (error) {
+      console.error("Logout error:", error);
+    }
     setUser(null);
     localStorage.removeItem("kantiku_user");
     localStorage.removeItem("kantiku_cart");

@@ -2,7 +2,7 @@ import { pgTable, text, varchar, integer, boolean, timestamp, decimal } from "dr
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const userRoles = ["master_admin", "admin", "student", "lecturer", "seller"] as const;
+export const userRoles = ["master_admin", "student", "lecturer", "seller"] as const;
 export type UserRole = typeof userRoles[number];
 
 export const orderStatuses = ["pending", "processing", "delivering", "completed", "cancelled"] as const;

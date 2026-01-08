@@ -9,6 +9,74 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
+  const requireAuth = (req: any, res: any, next: any) => {
+    if (!req.session.user) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+    next();
+  };
+
+  const requireAdmin = (req: any, res: any, next: any) => {
+    if (!req.session.user || req.session.user.role !== "master_admin") {
+      return res.status(403).json({ error: "Admin access required" });
+    }
+    next();
+  };
+
+  const requireOrderAccess = (req: any, res: any, next: any) => {
+    if (!req.session.user) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+    const user = req.session.user;
+    const { seller } = req.query;
+    
+    // Admin can access all
+    if (user.role === "master_admin") {
+      return next();
+    }
+    
+    // Seller can access their own orders
+    if (seller && typeof seller === "string" && user.role === "seller" && user.id === seller) {
+      return next();
+    }
+    
+    // Student/lecturer can access their own orders (if user query)
+    const { user: userQuery } = req.query;
+    if (userQuery && typeof userQuery === "string" && (user.role === "student" || user.role === "lecturer") && user.id === userQuery) {
+      return next();
+    }
+    
+    return res.status(403).json({ error: "Access denied" });
+  };
+
+  const requireMasterAdmin = (req: any, res: any, next: any) => {
+    if (!req.session.user || req.session.user.role !== "master_admin") {
+      return res.status(403).json({ error: "Master admin access required" });
+    }
+    next();
+  };
+
+  const requireOrderStatusAccess = async (req: any, res: any, next: any) => {
+    if (!req.session.user) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+    const user = req.session.user;
+    
+    // Admin can update any order
+    if (user.role === "master_admin") {
+      return next();
+    }
+    
+    // Seller can update their own orders
+    if (user.role === "seller") {
+      const order = await storage.getOrder(req.params.id);
+      if (order && order.sellerId === user.id) {
+        return next();
+      }
+    }
+    
+    return res.status(403).json({ error: "Access denied" });
+  };
   // Auth routes
   app.post("/api/auth/register", async (req, res) => {
     try {
@@ -39,6 +107,7 @@ export async function registerRoutes(
         return res.status(401).json({ error: "Invalid username or password" });
       }
       
+      req.session.user = { id: user.id, role: user.role };
       const { password, ...safeUser } = user;
       res.json({ user: safeUser });
     } catch (error) {
@@ -49,8 +118,17 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/auth/logout", (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Could not log out" });
+      }
+      res.json({ message: "Logged out" });
+    });
+  });
+
   // User routes
-  app.get("/api/users", async (req, res) => {
+  app.get("/api/users", requireAdmin, async (req, res) => {
     try {
       const users = await storage.getAllUsers();
       const safeUsers = users.map(({ password, ...user }) => user);
@@ -64,7 +142,7 @@ export async function registerRoutes(
     isVerified: z.boolean(),
   });
 
-  app.patch("/api/users/:id/verify", async (req, res) => {
+  app.patch("/api/users/:id/verify", requireAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       const { isVerified } = verifyUserSchema.parse(req.body);
@@ -80,6 +158,49 @@ export async function registerRoutes(
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: error.errors[0].message });
       }
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  const updateRoleSchema = z.object({
+    role: z.enum(["master_admin", "student", "lecturer", "seller"]),
+  });
+
+  app.patch("/api/users/:id/role", requireMasterAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { role } = updateRoleSchema.parse(req.body);
+      console.log("Updating role for user", id, "to", role);
+      
+      const user = await storage.updateUserRole(id, role);
+      if (!user) {
+        console.log("User not found:", id);
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      console.log("Role updated successfully:", user);
+      const { password, ...safeUser } = user;
+      res.json(safeUser);
+    } catch (error) {
+      console.error("Error updating role:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/users/:id", requireMasterAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      const success = await storage.deleteUser(id);
+      if (!success) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      res.json({ success: true });
+    } catch (error) {
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -167,7 +288,7 @@ export async function registerRoutes(
   });
 
   // Order routes
-  app.get("/api/orders", async (req, res) => {
+  app.get("/api/orders", requireOrderAccess, async (req, res) => {
     try {
       const { user, seller } = req.query;
       
@@ -201,7 +322,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/orders", async (req, res) => {
+  app.post("/api/orders", requireAuth, async (req, res) => {
     try {
       const body = {
         ...req.body,
@@ -224,7 +345,7 @@ export async function registerRoutes(
     status: z.enum(["pending", "processing", "delivering", "completed", "cancelled"]),
   });
 
-  app.patch("/api/orders/:id/status", async (req, res) => {
+  app.patch("/api/orders/:id/status", requireOrderStatusAccess, async (req, res) => {
     try {
       const { id } = req.params;
       const { status } = orderStatusSchema.parse(req.body);

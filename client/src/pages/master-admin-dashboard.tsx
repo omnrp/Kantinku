@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -11,6 +12,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/lib/auth-context";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   BarChart,
   Bar,
@@ -32,12 +37,16 @@ import {
   DollarSign,
   TrendingUp,
   BarChart3,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Shield,
+  Trash2,
 } from "lucide-react";
 import type { User, OrderWithItems, AnalyticsData, UserRole, OrderStatus } from "@shared/schema";
 
 const roleLabels: Record<UserRole, string> = {
   master_admin: "Master Admin",
-  admin: "Admin",
   student: "Mahasiswa",
   lecturer: "Dosen",
   seller: "Penjual",
@@ -63,6 +72,9 @@ function formatDate(date: Date | string | null): string {
 }
 
 export default function MasterAdminDashboard() {
+  const { toast } = useToast();
+  const { user: currentUser } = useAuth();
+
   const { data: users = [], isLoading: usersLoading } = useQuery<User[]>({
     queryKey: ["/api/users"],
   });
@@ -75,24 +87,14 @@ export default function MasterAdminDashboard() {
     queryKey: ["/api/analytics"],
   });
 
+  const sellers = users.filter((u) => u.role === "seller");
+  const pendingSellers = sellers.filter((u) => !u.isVerified);
+  const verifiedSellers = sellers.filter((u) => u.isVerified);
   const isLoading = usersLoading || ordersLoading || analyticsLoading;
 
-  const sellers = users.filter((u) => u.role === "seller");
-  const verifiedSellers = sellers.filter((u) => u.isVerified);
-  const customers = users.filter((u) => u.role === "student" || u.role === "lecturer");
   const totalOrders = orders.length;
   const completedOrders = orders.filter((o) => o.status === "completed");
   const totalRevenue = completedOrders.reduce((sum, o) => sum + o.totalAmount, 0);
-
-  const ordersByStatus = orders.reduce((acc, order) => {
-    acc[order.status] = (acc[order.status] || 0) + 1;
-    return acc;
-  }, {} as Record<OrderStatus, number>);
-
-  const statusData = Object.entries(ordersByStatus).map(([status, count]) => ({
-    name: status.charAt(0).toUpperCase() + status.slice(1),
-    value: count,
-  }));
 
   const roleDistribution = users.reduce((acc, user) => {
     acc[user.role] = (acc[user.role] || 0) + 1;
@@ -101,6 +103,16 @@ export default function MasterAdminDashboard() {
 
   const roleData = Object.entries(roleDistribution).map(([role, count]) => ({
     name: roleLabels[role as UserRole],
+    value: count,
+  }));
+
+  const ordersByStatus = orders.reduce((acc, order) => {
+    acc[order.status] = (acc[order.status] || 0) + 1;
+    return acc;
+  }, {} as Record<OrderStatus, number>);
+
+  const statusData = Object.entries(ordersByStatus).map(([status, count]) => ({
+    name: status.charAt(0).toUpperCase() + status.slice(1),
     value: count,
   }));
 
@@ -121,15 +133,67 @@ export default function MasterAdminDashboard() {
     };
   });
 
+  const verifyMutation = useMutation({
+    mutationFn: async ({ userId, verified }: { userId: string; verified: boolean }) => {
+      const response = await apiRequest("PATCH", `/api/users/${userId}/verify`, { isVerified: verified });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      toast({ title: "Status verifikasi diperbarui" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Gagal memperbarui", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const updateRoleMutation = useMutation({
+    mutationFn: async ({ userId, role }: { userId: string; role: UserRole }) => {
+      const response = await apiRequest("PATCH", `/api/users/${userId}/role`, { role });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      toast({ title: "Role diperbarui" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Gagal memperbarui role", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const deleteUserMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await apiRequest("DELETE", `/api/users/${userId}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      toast({ title: "User dihapus" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Gagal menghapus user", description: error.message, variant: "destructive" });
+    },
+  });
+
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-7xl mx-auto px-4 py-6">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-foreground">Master Admin Dashboard</h1>
-          <p className="text-muted-foreground">Statistik dan analitik sistem Kantiku</p>
+          <p className="text-muted-foreground">Kelola sistem Kantiku secara penuh</p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <Tabs defaultValue="analytics" className="space-y-4">
+          <TabsList>
+            <TabsTrigger value="analytics">Analytics</TabsTrigger>
+            <TabsTrigger value="verification">Verifikasi Penjual</TabsTrigger>
+            <TabsTrigger value="sellers">Semua Penjual</TabsTrigger>
+            <TabsTrigger value="users">Kelola Pengguna</TabsTrigger>
+            <TabsTrigger value="transactions">Transaksi</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="analytics">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <Card>
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
@@ -331,17 +395,119 @@ export default function MasterAdminDashboard() {
             </CardContent>
           </Card>
         </div>
+          </TabsContent>
 
-        <Tabs defaultValue="all-users" className="space-y-4">
-          <TabsList>
-            <TabsTrigger value="all-users" data-testid="tab-all-users">Semua Pengguna</TabsTrigger>
-            <TabsTrigger value="all-orders" data-testid="tab-all-orders">Semua Pesanan</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="all-users">
+          <TabsContent value="verification">
             <Card>
               <CardHeader>
-                <CardTitle>Daftar Semua Pengguna</CardTitle>
+                <CardTitle>Verifikasi Penjual</CardTitle>
+                <CardDescription>
+                  Kelola verifikasi penjual yang mendaftar
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {isLoading ? (
+                  <Skeleton className="h-48" />
+                ) : pendingSellers.length === 0 ? (
+                  <p className="text-center text-muted-foreground py-8">
+                    Tidak ada penjual yang menunggu verifikasi
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Nama</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>Telepon</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Aksi</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pendingSellers.map((seller) => (
+                        <TableRow key={seller.id}>
+                          <TableCell className="font-medium">{seller.name}</TableCell>
+                          <TableCell>{seller.email}</TableCell>
+                          <TableCell>{seller.phone || "-"}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline">Menunggu</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                onClick={() => verifyMutation.mutate({ userId: seller.id, verified: true })}
+                                disabled={verifyMutation.isPending}
+                              >
+                                <CheckCircle2 className="h-4 w-4 mr-1" />
+                                Verifikasi
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => verifyMutation.mutate({ userId: seller.id, verified: false })}
+                                disabled={verifyMutation.isPending}
+                              >
+                                <XCircle className="h-4 w-4 mr-1" />
+                                Tolak
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="sellers">
+            <Card>
+              <CardHeader>
+                <CardTitle>Semua Penjual</CardTitle>
+                <CardDescription>
+                  Daftar semua penjual yang terdaftar
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {isLoading ? (
+                  <Skeleton className="h-48" />
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Nama</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Total Menu</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {verifiedSellers.map((seller) => (
+                        <TableRow key={seller.id}>
+                          <TableCell className="font-medium">{seller.name}</TableCell>
+                          <TableCell>{seller.email}</TableCell>
+                          <TableCell>
+                            <Badge variant="default">Terverifikasi</Badge>
+                          </TableCell>
+                          <TableCell>0</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="users">
+            <Card>
+              <CardHeader>
+                <CardTitle>Kelola Pengguna</CardTitle>
+                <CardDescription>
+                  Kelola semua pengguna sistem
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 {isLoading ? (
@@ -354,7 +520,7 @@ export default function MasterAdminDashboard() {
                         <TableHead>Username</TableHead>
                         <TableHead>Email</TableHead>
                         <TableHead>Role</TableHead>
-                        <TableHead>Status</TableHead>
+                        <TableHead>Aksi</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -364,16 +530,33 @@ export default function MasterAdminDashboard() {
                           <TableCell>{user.username}</TableCell>
                           <TableCell>{user.email}</TableCell>
                           <TableCell>
-                            <Badge variant="secondary">{roleLabels[user.role]}</Badge>
+                            <Select
+                              value={user.role}
+                              onValueChange={(value: UserRole) =>
+                                updateRoleMutation.mutate({ userId: user.id, role: value })
+                              }
+                            >
+                              <SelectTrigger className="w-32">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="student">Student</SelectItem>
+                                <SelectItem value="lecturer">Lecturer</SelectItem>
+                                <SelectItem value="seller">Seller</SelectItem>
+                                <SelectItem value="admin">Admin</SelectItem>
+                                <SelectItem value="master_admin">Master Admin</SelectItem>
+                              </SelectContent>
+                            </Select>
                           </TableCell>
                           <TableCell>
-                            {user.role === "seller" ? (
-                              <Badge variant={user.isVerified ? "default" : "outline"}>
-                                {user.isVerified ? "Terverifikasi" : "Pending"}
-                              </Badge>
-                            ) : (
-                              <Badge variant="default">Aktif</Badge>
-                            )}
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => deleteUserMutation.mutate(user.id)}
+                              disabled={deleteUserMutation.isPending || user.id === currentUser?.id}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -384,20 +567,27 @@ export default function MasterAdminDashboard() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="all-orders">
+          <TabsContent value="transactions">
             <Card>
               <CardHeader>
-                <CardTitle>Daftar Semua Pesanan</CardTitle>
+                <CardTitle>Semua Transaksi</CardTitle>
+                <CardDescription>
+                  Riwayat semua transaksi di sistem
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 {isLoading ? (
                   <Skeleton className="h-48" />
+                ) : orders.length === 0 ? (
+                  <p className="text-center text-muted-foreground py-8">
+                    Belum ada transaksi
+                  </p>
                 ) : (
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>ID</TableHead>
-                        <TableHead>Pembeli</TableHead>
+                        <TableHead>ID Pesanan</TableHead>
+                        <TableHead>Pelanggan</TableHead>
                         <TableHead>Penjual</TableHead>
                         <TableHead>Total</TableHead>
                         <TableHead>Status</TableHead>
@@ -407,26 +597,16 @@ export default function MasterAdminDashboard() {
                     <TableBody>
                       {orders.map((order) => (
                         <TableRow key={order.id}>
-                          <TableCell className="font-mono text-sm">#{order.id.slice(0, 8)}</TableCell>
+                          <TableCell className="font-medium">{order.id}</TableCell>
                           <TableCell>{order.userName}</TableCell>
                           <TableCell>{order.sellerName}</TableCell>
-                          <TableCell className="font-medium">{formatPrice(order.totalAmount)}</TableCell>
+                          <TableCell>Rp {order.totalAmount.toLocaleString()}</TableCell>
                           <TableCell>
-                            <Badge
-                              variant={
-                                order.status === "completed"
-                                  ? "default"
-                                  : order.status === "cancelled"
-                                  ? "destructive"
-                                  : "secondary"
-                              }
-                            >
+                            <Badge variant={order.status === "completed" ? "default" : "secondary"}>
                               {order.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {formatDate(order.createdAt)}
-                          </TableCell>
+                          <TableCell>{order.createdAt ? new Date(order.createdAt).toLocaleDateString() : "-"}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

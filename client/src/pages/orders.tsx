@@ -121,10 +121,12 @@ function OrderSkeleton() {
 export default function OrdersPage() {
   const { user } = useAuth();
 
-  const { data: orders = [], isLoading } = useQuery<OrderWithItems[]>({
-    queryKey: ["/api/orders", "user", user?.id],
-    enabled: !!user?.id,
+  const { data: allOrders = [], isLoading } = useQuery<OrderWithItems[]>({
+    queryKey: ["/api/orders?user=" + user?.id],
+    enabled: !!user,
   });
+
+  const orders = allOrders;
 
   return (
     <div className="min-h-screen bg-background">

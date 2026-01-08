@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { insertUserSchema, userRoles, type UserRole } from "@shared/schema";
 import { UtensilsCrossed, Loader2 } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { z } from "zod";
 
 const clientRegisterSchema = z.object({
@@ -65,6 +65,8 @@ export default function RegisterPage() {
         title: "Pendaftaran berhasil!",
         description: `Selamat datang, ${data.user.name}`,
       });
+      // Invalidate users query so admin dashboard updates
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
       const role = data.user.role;
       if (role === "seller") {
         setLocation("/seller");

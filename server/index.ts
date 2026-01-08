@@ -1,4 +1,8 @@
+console.log("SERVER STARTED");
+
+import "dotenv/config";
 import express, { type Request, Response, NextFunction } from "express";
+import session from "express-session";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
@@ -6,9 +10,22 @@ import { createServer } from "http";
 const app = express();
 const httpServer = createServer(app);
 
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'your-secret-key',
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: false } // set to true in production with https
+}));
+
 declare module "http" {
   interface IncomingMessage {
     rawBody: unknown;
+  }
+}
+
+declare module "express-session" {
+  interface SessionData {
+    user?: { id: string; role: string };
   }
 }
 
@@ -86,11 +103,9 @@ app.use((req, res, next) => {
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "5000", 10);
   httpServer.listen(
-    {
+    
       port,
-      host: "0.0.0.0",
-      reusePort: true,
-    },
+    
     () => {
       log(`serving on port ${port}`);
     },

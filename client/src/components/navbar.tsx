@@ -25,8 +25,6 @@ export function Navbar() {
     switch (user.role) {
       case "master_admin":
         return "/master-admin";
-      case "admin":
-        return "/admin";
       case "seller":
         return "/seller";
       default:
@@ -67,13 +65,6 @@ export function Navbar() {
                   <Link href="/seller" data-testid="link-seller-dashboard">
                     <Button variant={location === "/seller" ? "secondary" : "ghost"}>
                       Dashboard Seller
-                    </Button>
-                  </Link>
-                )}
-                {user?.role === "admin" && (
-                  <Link href="/admin" data-testid="link-admin-dashboard">
-                    <Button variant={location === "/admin" ? "secondary" : "ghost"}>
-                      Dashboard Admin
                     </Button>
                   </Link>
                 )}

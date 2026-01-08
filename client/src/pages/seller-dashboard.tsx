@@ -326,12 +326,12 @@ export default function SellerDashboard() {
   const [editingItem, setEditingItem] = useState<MenuItem | undefined>();
 
   const { data: menuItems = [], isLoading: menuLoading } = useQuery<MenuItem[]>({
-    queryKey: ["/api/menu", "seller", user?.id],
+    queryKey: ["/api/menu?seller=" + user?.id],
     enabled: !!user?.id,
   });
 
   const { data: orders = [], isLoading: ordersLoading } = useQuery<OrderWithItems[]>({
-    queryKey: ["/api/orders", "seller", user?.id],
+    queryKey: ["/api/orders?seller=" + user?.id],
     enabled: !!user?.id,
   });
 

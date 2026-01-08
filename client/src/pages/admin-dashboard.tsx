@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/lib/auth-context";
 import {
   Users,
   Store,
@@ -22,12 +23,13 @@ import {
   XCircle,
   Clock,
   Shield,
+  Trash2,
 } from "lucide-react";
 import type { User, OrderWithItems, UserRole } from "@shared/schema";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const roleLabels: Record<UserRole, string> = {
   master_admin: "Master Admin",
-  admin: "Admin",
   student: "Mahasiswa",
   lecturer: "Dosen",
   seller: "Penjual",
@@ -51,6 +53,9 @@ function formatDate(date: Date | string | null): string {
 
 export default function AdminDashboard() {
   const { toast } = useToast();
+  const { user: currentUser } = useAuth();
+  
+  console.log("Current user:", currentUser);
 
   const { data: users = [], isLoading: usersLoading } = useQuery<User[]>({
     queryKey: ["/api/users"],
@@ -71,6 +76,37 @@ export default function AdminDashboard() {
     },
     onError: (error: Error) => {
       toast({ title: "Gagal memperbarui", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const updateRoleMutation = useMutation({
+    mutationFn: async ({ userId, role }: { userId: string; role: UserRole }) => {
+      console.log("Updating role for user", userId, "to", role);
+      const response = await apiRequest("PATCH", `/api/users/${userId}/role`, { role });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      console.log("Role update success:", data);
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      toast({ title: "Role diperbarui" });
+    },
+    onError: (error: Error) => {
+      console.error("Role update error:", error);
+      toast({ title: "Gagal memperbarui role", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const deleteUserMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await apiRequest("DELETE", `/api/users/${userId}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      toast({ title: "User dihapus" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Gagal menghapus user", description: error.message, variant: "destructive" });
     },
   });
 
@@ -148,7 +184,9 @@ export default function AdminDashboard() {
           <TabsList>
             <TabsTrigger value="verification" data-testid="tab-verification">Verifikasi Penjual</TabsTrigger>
             <TabsTrigger value="sellers" data-testid="tab-sellers">Semua Penjual</TabsTrigger>
-            <TabsTrigger value="users" data-testid="tab-users">Pengguna</TabsTrigger>
+            {currentUser?.role === "master_admin" && (
+              <TabsTrigger value="users" data-testid="tab-users">Pengguna</TabsTrigger>
+            )}
             <TabsTrigger value="transactions" data-testid="tab-transactions">Transaksi</TabsTrigger>
           </TabsList>
 
@@ -253,15 +291,17 @@ export default function AdminDashboard() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="users">
-            <Card>
-              <CardHeader>
-                <CardTitle>Semua Pengguna</CardTitle>
-              </CardHeader>
-              <CardContent>
+          {currentUser?.role === "master_admin" && (
+            <>
+              <TabsContent value="users">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Kelola Pengguna</CardTitle>
+                  </CardHeader>
+                  <CardContent>
                 {usersLoading ? (
                   <Skeleton className="h-48" />
-                ) : customers.length === 0 ? (
+                ) : users.length === 0 ? (
                   <p className="text-center py-8 text-muted-foreground">Tidak ada pengguna terdaftar</p>
                 ) : (
                   <Table>
@@ -271,16 +311,64 @@ export default function AdminDashboard() {
                         <TableHead>Username</TableHead>
                         <TableHead>Email</TableHead>
                         <TableHead>Role</TableHead>
+                        <TableHead>Aksi</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {customers.map((user) => (
+                      {users.map((user) => (
                         <TableRow key={user.id}>
                           <TableCell className="font-medium">{user.name}</TableCell>
                           <TableCell>{user.username}</TableCell>
                           <TableCell>{user.email}</TableCell>
                           <TableCell>
-                            <Badge variant="secondary">{roleLabels[user.role]}</Badge>
+                            <Select
+                              value={user.role}
+                              onValueChange={(value: UserRole) => {
+                                console.log("Changing role for user", user.id, "to", value);
+                                updateRoleMutation.mutate({ userId: user.id, role: value });
+                              }}
+                              disabled={user.id === currentUser?.id} // Can't change own role
+                            >
+                              <SelectTrigger className="w-32">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {(() => {
+                                  console.log("Rendering select for user", user.id, "current user role:", currentUser?.role);
+                                  return currentUser?.role === "master_admin" ? (
+                                    <>
+                                      <SelectItem value="master_admin">Master Admin</SelectItem>
+                                      <SelectItem value="student">Mahasiswa</SelectItem>
+                                      <SelectItem value="lecturer">Dosen</SelectItem>
+                                      <SelectItem value="seller">Penjual</SelectItem>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <SelectItem value="student">Mahasiswa</SelectItem>
+                                      <SelectItem value="lecturer">Dosen</SelectItem>
+                                      <SelectItem value="seller">Penjual</SelectItem>
+                                    </>
+                                  );
+                                })()}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            {user.id !== currentUser?.id && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => {
+                                  console.log("Deleting user", user.id, "current user role:", currentUser?.role);
+                                  if (confirm(`Hapus user ${user.name}?`)) {
+                                    deleteUserMutation.mutate(user.id);
+                                  }
+                                }}
+                                disabled={false}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -344,6 +432,8 @@ export default function AdminDashboard() {
               </CardContent>
             </Card>
           </TabsContent>
+          </>
+          )}
         </Tabs>
       </div>
     </div>

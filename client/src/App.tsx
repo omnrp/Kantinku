@@ -70,7 +70,7 @@ function Router() {
         </ProtectedRoute>
       </Route>
       <Route path="/admin">
-        <ProtectedRoute roles={["admin", "master_admin"]}>
+        <ProtectedRoute roles={["master_admin"]}>
           <AdminDashboard />
         </ProtectedRoute>
       </Route>
